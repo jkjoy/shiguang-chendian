@@ -1,4 +1,5 @@
-import { cp, mkdir, rm } from 'node:fs/promises'
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { readMigrations } from './migrations.mjs'
 
 const dist = new URL('../dist/', import.meta.url)
 await rm(dist, { recursive: true, force: true })
@@ -12,3 +13,8 @@ await Promise.all([
     filter: (source) => !source.endsWith('selection.json')
   })
 ])
+
+// Keep the Worker-only migration bundle outside the public assets directory.
+const generated = new URL('../.wrangler/blog/', import.meta.url)
+await mkdir(generated, { recursive: true })
+await writeFile(new URL('migrations.json', generated), JSON.stringify(await readMigrations()))

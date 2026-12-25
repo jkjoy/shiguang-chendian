@@ -207,7 +207,7 @@ async function renderRoute() {
     else link.removeAttribute('aria-current');
   }
   $('#breadcrumbs').innerHTML = `<span>管理后台 / </span><strong>${escapeHtml(sectionLabel)}</strong>`;
-  document.title = `${sectionLabel} · Sunny 博客管理`;
+  document.title = `${sectionLabel} · 时光沉淀博客管理`;
   content.innerHTML = `${pageHeading(sectionLabel)}<div class="panel" role="status">正在读取…</div>`;
   content.setAttribute('aria-busy', 'true');
   window.scrollTo(0, 0);

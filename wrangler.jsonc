@@ -1,8 +1,12 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "shiguang-chendian",
-  "main": "pages/index.js",
+  "main": "pages/cloudflare.js",
   "compatibility_date": "2026-06-01",
+  "build": {
+    "command": "node scripts/build.mjs",
+    "watch_dir": ["public", "worker/migrations"]
+  },
   "assets": {
     "directory": "dist",
     "binding": "ASSETS"

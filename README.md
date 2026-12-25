@@ -6,17 +6,34 @@
 
 ## 一键部署
 
-1. 点击上方按钮，登录 Cloudflare 并连接 GitHub。确认新仓库、Worker 和 D1 数据库的名称。
-2. 为 `ADMIN_PASSWORD` 设置至少 12 个字符的独立密码。确认构建命令为 `npm run build`，部署命令为 `npm run deploy`，点击部署。
-3. 部署成功后，在站点地址后加上 `/admin/`，用默认用户名 `admin` 和刚设置的密码登录。新库只初始化表结构，登录后可直接撰写第一篇文章。绑定自定义域名后，在后台「设置」填写站点地址，供 RSS 和站点地图使用。
+1. 点击上方按钮，登录 Cloudflare 并连接 GitHub。确认新仓库和 Worker 的名称，为 `DB` 选择自己账号中的 D1 数据库或创建新库。
+2. 为 `ADMIN_PASSWORD` 设置至少 12 个字符的独立密码。部署命令使用 `npm run deploy`。Wrangler 会自动构建静态文件，构建命令可留空。
+3. 部署成功后访问 `/admin/`，用默认用户名 `admin` 和刚设置的密码登录。新库只初始化表结构，登录后可直接撰写第一篇文章。绑定自定义域名后，在后台「设置」填写站点地址，供 RSS 和站点地图使用。
 
-如果部署时没有设置密码，在 Worker 的「设置 → 变量和机密」中添加类型为 Secret 的 `ADMIN_PASSWORD` 并发布。可用 `ADMIN_USERNAME` 自定义用户名。请勿将密码写入仓库。
+## 首次登录后台
+
+后台使用单个管理员账号，无需注册或在 D1 中创建用户。默认用户名为 `admin`，没有默认密码。部署时已经设置过密码可直接登录。
+
+1. 在 Cloudflare 的 **Workers & Pages** 打开你的 Worker，进入 **设置 → 变量和机密（Variables and Secrets）**。
+2. 添加 `ADMIN_PASSWORD`，类型选 **Secret**，输入至少 12 个字符的密码。要修改用户名，可额外设置 `ADMIN_USERNAME`。
+3. 点击 **部署**，再打开站点的 `/admin/`。重置密码时，编辑同一个机密并重新部署即可。
+
+请将密码设置在 Worker 运行时。只填写构建环境变量，后台会读取不到密码。请勿将密码提交到 GitHub。
 
 ## 直接连接现有 GitHub 仓库
 
-在 Cloudflare Workers 中导入仓库，将生产分支设为 `main`，使用仓库根目录和上述构建、部署命令。Worker 名称与 `wrangler.jsonc` 保持一致，默认为 `shiguang-chendian`。按上文配置 Worker 运行时密钥。启用 Workers Builds 自动部署后，推送到所连接仓库的生产分支会触发更新。
+在 Cloudflare Workers 中导入仓库，将生产分支设为 `main`，使用仓库根目录。Worker 名称默认为 `shiguang-chendian`。启用 Workers Builds 自动部署后，推送到所连接仓库的生产分支会触发更新。
 
-部署脚本优先使用绑定 `DB` 中的实际数据库 ID。使用仓库中的占位 ID 时，脚本查找并复用同名 D1 数据库，找不到时再创建。默认库名为 `shiguang-chendian-db`，同一账号部署多个独立站点时请分别设置库名。构建使用的令牌需要有管理 D1 和发布 Worker 的权限。每次发布前自动执行待应用的迁移，迁移失败时停止发布。
+**跨账号导入前请先修改副本的 `wrangler.jsonc`。** 本仓库的 `DB` 已绑定到原站的 `blog` 数据库。新站请删除 `database_id` 整行，将 `database_name` 改成一个独立的名称，例如 `shiguang-chendian-db`。已有站点请保留自己账号中正确的数据库名称和 ID。
+
+| 部署命令 | D1 处理方式 |
+| --- | --- |
+| `npm run deploy`（推荐） | 按绑定 ID 或名称复用数据库，缺失时创建。发布前执行所有待应用的迁移，迁移失败时停止发布。 |
+| `npx wrangler deploy`（默认） | Wrangler 自动绑定或创建 D1。首次动态请求会初始化空库并记录迁移。已有数据的站点请使用上面的命令升级。 |
+
+使用自动建库或远程迁移时，构建令牌需要有 **D1 编辑** 和 **Workers Scripts 编辑** 权限。
+
+如果旧版部署出现错误 `10181`，且日志中的数据库 ID 全为零，请在连接的仓库中同步最新代码，确认 `wrangler.jsonc` 的 `DB` 绑定已移除全零的 `database_id`，重新构建最新提交。已有有效的数据库 ID 可以保留，无需删除数据库。
 
 也可以在本地执行以下命令发布到 Cloudflare。
 

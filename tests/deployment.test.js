@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { deploy } from '../scripts/deployment.mjs'
 
-const config = {
-  d1_databases: [{
-    binding: 'DB', database_name: 'example-db', migrations_dir: 'worker/migrations',
-    database_id: '00000000-0000-0000-0000-000000000000'
-  }]
-}
+const config = { d1_databases: [{ binding: 'DB', database_name: 'example-db', migrations_dir: 'worker/migrations' }] }
 const database = { name: config.d1_databases[0].database_name, uuid: 'b642e42d-d9b4-4bed-9f90-69c01e6965ca' }
+
+test('the deployment template builds assets and never passes a placeholder ID to Wrangler', () => {
+  const template = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'))
+  const db = template.d1_databases.find(item => item.binding === 'DB')
+  assert.ok(db.database_name || db.database_id)
+  assert.doesNotMatch(db.database_id || '', /^0{8}-0{4}-0{4}-0{4}-0{12}$/)
+  assert.equal(template.build.command, 'node scripts/build.mjs')
+})
 
 function simulate({ databases = [], failure } = {}) {
   const calls = []

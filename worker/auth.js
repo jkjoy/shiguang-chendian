@@ -67,7 +67,7 @@ export async function authRoute(request, env, resource) {
   }
   if (resource === 'login' && request.method === 'POST') {
     if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 12) {
-      throw new HttpError(503, '请先配置至少 12 个字符的后台密码。');
+      throw new HttpError(503, '请先在 Worker 的「变量和机密」中设置 ADMIN_PASSWORD（至少 12 个字符），并重新部署。');
     }
     const input = await readJson(request);
     const rateKey = await throttle(env.DB, request, 'admin-login', 8, 15 * 60, '登录尝试过多，请稍后再试。');

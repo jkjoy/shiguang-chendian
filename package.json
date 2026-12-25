@@ -10,7 +10,7 @@
     "dev": "npm run build && wrangler dev --config wrangler.local.jsonc --port 8788",
     "db:migrate": "wrangler d1 migrations apply DB --local --config wrangler.local.jsonc",
     "db:seed": "wrangler d1 execute DB --local --config wrangler.local.jsonc --file=seed/demo.sql",
-    "deploy": "npm run build && node scripts/deploy.mjs",
+    "deploy": "node scripts/deploy.mjs",
     "deploy:check": "npm run deploy -- --dry-run"
   },
   "cloudflare": {
