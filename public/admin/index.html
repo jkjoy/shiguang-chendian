@@ -26,16 +26,11 @@
       </div>
       <div class="auth-form-wrap">
         <a href="/" class="text-link back-link">← 返回博客</a>
-        <h1 id="auth-title">登录后台</h1>
-        <div id="setup-help" hidden>
-          <p>打开 Cloudflare 的 D1 数据库，在本站绑定的数据库控制台执行下面的查询，获取一次性初始化码。</p>
-          <button type="button" id="copy-query" title="复制查询语句"><code>SELECT setup_code FROM admin_account;</code><i class="ph ph-copy" aria-hidden="true"></i><span class="sr-only">复制查询语句</span></button>
-        </div>
+        <h1>登录后台</h1>
+        <p id="setup-help" hidden>站点还没有初始密码。请站长在部署时设置 ADMIN_PASSWORD，或为本站生成临时密码，然后刷新页面。</p>
         <form id="login-form" class="auth-form">
-          <label class="field" hidden><span>初始化码</span><input name="code" type="password" autocomplete="one-time-code" required disabled></label>
-          <label class="field"><span>账号</span><input name="username" autocomplete="username" required spellcheck="false"></label>
+          <label class="field"><span>账号</span><input name="username" autocomplete="username" required spellcheck="false" maxlength="64" value="admin"></label>
           <label class="field"><span>密码</span><input name="password" type="password" autocomplete="current-password" required maxlength="4096"></label>
-          <label class="field" hidden><span>确认密码</span><input name="confirm" type="password" autocomplete="new-password" required disabled></label>
           <p class="form-error" id="auth-error" role="alert" hidden></p>
           <button class="button primary" type="submit">登录</button>
         </form>

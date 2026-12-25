@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { pbkdf2Sync, randomBytes } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,12 +61,12 @@ test('a v4 blog upgrades once and imports the old account before environment var
   await initializeDatabase(DB, migrations.slice(0, 4))
   await DB.prepare("INSERT INTO settings (key, value) VALUES ('title', '我的站点')").run()
   await Promise.all([initializeDatabase(DB, migrations), initializeDatabase(DB, migrations)])
-  assert.equal(await DB.prepare('SELECT count(*) AS total FROM d1_migrations').first('total'), 5)
+  assert.equal(await DB.prepare('SELECT count(*) AS total FROM d1_migrations').first('total'), migrations.length)
   assert.equal(await DB.prepare('SELECT value FROM settings').first('value'), '我的站点')
   const body = { username: '旧账号', password: crypto.randomUUID() }
   const env = { ADMIN_USERNAME: body.username, ADMIN_PASSWORD: body.password }
   const initial = await admin(DB, 'session', { env })
-  assert.deepEqual(await initial.json(), { authenticated: false, username: null, needsSetup: false })
+  assert.deepEqual(await initial.json(), { authenticated: false, username: null, needsSetup: false, mustChangePassword: false })
   const record = await DB.prepare('SELECT * FROM admin_account').first()
   assert.equal(record.username, body.username)
   assert.equal(record.setup_code, null)
@@ -76,30 +77,84 @@ test('a v4 blog upgrades once and imports the old account before environment var
   assert.equal(response.status, 200)
   const changed = { ADMIN_USERNAME: 'different', ADMIN_PASSWORD: crypto.randomUUID() }
   const session = await admin(DB, 'session', { env: changed, cookie: cookieOf(response) })
-  assert.deepEqual(await session.json(), { authenticated: true, username: body.username, needsSetup: false })
+  assert.deepEqual(await session.json(), { authenticated: true, username: body.username, needsSetup: false, mustChangePassword: false })
   assert.equal((await admin(DB, 'login', { env: changed, body })).status, 200)
   const publicData = await (await pages.fetch(new Request('https://blog.test/api/site'), { DB })).text()
   for (const value of [record.username, record.password_hash, record.salt]) assert.ok(!publicData.includes(value))
 })
 
-test('only the D1 setup code can claim the account and it can only be consumed once', async t => {
+test('an unconfigured site does not let visitors register or use a shared password', async t => {
   const DB = await fixture(t)
   await initializeDatabase(DB, await readMigrations())
   const initial = await admin(DB, 'session')
-  assert.deepEqual(await initial.json(), { authenticated: false, username: null, needsSetup: true })
-  const code = await DB.prepare('SELECT setup_code FROM admin_account').first('setup_code')
-  assert.match(code, /^[a-f0-9]{32}$/)
-  const body = { username: '新账号', password: crypto.randomUUID() }
-  assert.equal((await admin(DB, 'setup', { body })).status, 403)
-  assert.equal((await admin(DB, 'setup', { body: { ...body, code, password: 'short' } })).status, 400)
-  const setup = () => admin(DB, 'setup', { body: { ...body, code } })
-  const results = await Promise.all([setup(), setup()])
-  assert.deepEqual(results.map(r => r.status).sort(), [200, 409])
-  assert.equal(await DB.prepare('SELECT setup_code FROM admin_account').first('setup_code'), null)
-  assert.equal((await setup()).status, 409)
-  const cookie = cookieOf(results.find(r => r.ok))
-  assert.equal((await admin(DB, 'dashboard', { cookie })).status, 200)
-  assert.equal((await admin(DB, 'login', { body })).status, 200)
+  assert.deepEqual(await initial.json(), { authenticated: false, username: null, needsSetup: true, mustChangePassword: false })
+  const body = { username: 'admin', password: crypto.randomUUID() }
+  assert.equal((await admin(DB, 'setup', { body })).status, 401)
+  assert.equal((await admin(DB, 'login', { body })).status, 409)
+  assert.equal(await DB.prepare('SELECT username FROM admin_account').first('username'), null)
+})
+
+function temporaryAccount() {
+  const password = randomBytes(24).toString('base64url')
+  const salt = randomBytes(16).toString('hex')
+  const passwordHash = pbkdf2Sync(password, salt, 100_000, 32, 'sha256').toString('hex')
+  return { body: { username: 'admin', password }, env: { initialAdmin: { salt, passwordHash } } }
+}
+
+test('a pending v5 site accepts a private default once and only allows changing the password', async t => {
+  const DB = await fixture(t)
+  const migrations = await readMigrations()
+  await initializeDatabase(DB, migrations.slice(0, 5))
+  await Promise.all([initializeDatabase(DB, migrations), initializeDatabase(DB, migrations)])
+  const { body, env } = temporaryAccount()
+  const sessions = await Promise.all([admin(DB, 'session', { env }), admin(DB, 'session', { env })])
+  for (const response of sessions) {
+    assert.deepEqual(await response.json(), { authenticated: false, username: null, needsSetup: false, mustChangePassword: false })
+  }
+  const row = await DB.prepare('SELECT * FROM admin_account').first()
+  assert.equal(row.username, 'admin')
+  assert.equal(row.setup_code, null)
+  assert.equal(row.must_change_password, 1)
+  assert.ok(!JSON.stringify(row).includes(body.password))
+  const login = await admin(DB, 'login', { body })
+  assert.equal(login.status, 200)
+  assert.match(login.headers.get('set-cookie'), /Max-Age=600/)
+  const cookie = cookieOf(login)
+  assert.equal((await login.json()).mustChangePassword, true)
+  assert.equal((await (await admin(DB, 'session', { cookie })).json()).mustChangePassword, true)
+  assert.equal((await admin(DB, 'dashboard', { cookie })).status, 403)
+  assert.equal((await admin(DB, 'settings', { cookie, method: 'PUT', body: { settings: { title: 'test' } } })).status, 403)
+  const username = '站长'
+  const change = newPassword => admin(DB, 'account', { cookie, method: 'PUT', body: { username, newPassword } })
+  for (const password of ['', 'short', body.password]) assert.equal((await change(password)).status, 400)
+  const password = crypto.randomUUID()
+  assert.equal((await change(password)).status, 200)
+  assert.equal((await admin(DB, 'dashboard', { cookie })).status, 401)
+  await initializeDatabase(DB, migrations)
+  assert.equal((await admin(DB, 'login', { body, env })).status, 401)
+  const updated = await admin(DB, 'login', { body: { username, password }, env })
+  assert.equal((await updated.json()).mustChangePassword, false)
+  assert.equal((await admin(DB, 'dashboard', { cookie: cookieOf(updated) })).status, 200)
+})
+
+test('configured v5 accounts and legacy Worker secrets take precedence over new defaults', async t => {
+  const DB = await fixture(t)
+  const migrations = await readMigrations()
+  await initializeDatabase(DB, migrations.slice(0, 5))
+  const old = temporaryAccount()
+  await DB.prepare('UPDATE admin_account SET username = ?, salt = ?, password_hash = ?, iterations = 100000, setup_code = NULL')
+    .bind('owner', old.env.initialAdmin.salt, old.env.initialAdmin.passwordHash).run()
+  await initializeDatabase(DB, migrations)
+  const { env } = temporaryAccount()
+  const login = await admin(DB, 'login', { env, body: { username: 'owner', password: old.body.password } })
+  assert.equal(login.status, 200)
+  assert.equal((await login.json()).mustChangePassword, false)
+  const fresh = await fixture(t)
+  await initializeDatabase(fresh, migrations)
+  const password = crypto.randomUUID()
+  const migrated = await admin(fresh, 'login', { env: { ...env, ADMIN_PASSWORD: password }, body: { username: 'admin', password } })
+  assert.equal(migrated.status, 200)
+  assert.equal((await migrated.json()).mustChangePassword, false)
 })
 
 test('account changes require current credentials, preserve password spaces and end old sessions', async t => {

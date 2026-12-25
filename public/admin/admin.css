@@ -46,8 +46,8 @@ p { text-wrap: pretty; }
 .auth-form { display: grid; gap: 16px; }
 .auth-form .primary { margin-top: 3px; }
 #setup-help, .account-panel p:not(.form-error) { font-size: 13px; line-height: 1.65; color: var(--muted); }
-#copy-query { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 18px; width: 100%; border: 0; padding: 10px; border-radius: 8px; text-align: left; overflow-wrap: anywhere; color: var(--primary); background: var(--active); }
-#copy-query .ph { font-size: 19px; }
+#setup-help { margin-bottom: 16px; overflow-wrap: anywhere; }
+.password-change .navigation > :not([data-section="account"]) { display: none; }
 .account-panel { max-width: 540px; padding: 24px; }
 .account-panel button { justify-self: start; }
 .account > span:last-child { max-width: 35vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

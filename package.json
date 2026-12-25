@@ -10,12 +10,14 @@
     "dev": "npm run build && wrangler dev --config wrangler.local.jsonc --port 8788",
     "db:migrate": "wrangler d1 migrations apply DB --local --config wrangler.local.jsonc",
     "db:seed": "wrangler d1 execute DB --local --config wrangler.local.jsonc --file=seed/demo.sql",
+    "admin:prepare": "node scripts/prepare-admin.mjs",
     "deploy": "node scripts/deploy.mjs",
     "deploy:check": "npm run deploy -- --dry-run"
   },
   "cloudflare": {
     "bindings": {
-      "DB": { "description": "存储管理员账号、文章、评论、站点设置和图片。首次部署后访问 /admin/，按提示从 D1 获取一次性初始化码。" }
+      "DB": { "description": "保存管理员账号、文章、评论、站点设置和图片。更新站点时请保留原数据库。" },
+      "ADMIN_PASSWORD": { "description": "首次部署时为 admin 设置至少 12 个字符的密码。部署后直接登录 /admin/。已有 D1 账号不会被覆盖。" }
     }
   },
   "dependencies": {

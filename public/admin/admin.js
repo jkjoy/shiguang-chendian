@@ -104,7 +104,7 @@ function setNavigation(open) {
   $('#menu-toggle').setAttribute('aria-expanded', String(open));
 }
 
-function showLogin(message, setup = false) {
+function showLogin(message, needsSetup = false) {
   state.authenticated = false;
   state.renderId += 1;
   state.dirty = false;
@@ -113,37 +113,19 @@ function showLogin(message, setup = false) {
   shell.hidden = true;
   content.replaceChildren();
   auth.hidden = false;
-  document.title = setup ? '创建管理员 · 时光沉淀' : '登录后台 · 时光沉淀';
-  $('#auth-title').textContent = setup ? '创建管理员' : '登录后台';
-  $('#setup-help').hidden = !setup;
+  document.title = '登录后台 · 时光沉淀';
+  $('#setup-help').hidden = !needsSetup;
   const form = $('#login-form');
   form.reset();
-  for (const input of [form.elements.code, form.elements.confirm]) {
-    input.disabled = !setup;
-    input.closest('label').hidden = !setup;
-  }
-  form.elements.password.autocomplete = setup ? 'new-password' : 'current-password';
-  form.elements.password.minLength = setup ? 12 : 0;
-  form.elements.password.placeholder = setup ? '至少 12 个字符' : '';
-  form.elements.username.value = setup ? 'admin' : '';
-  $('button', form).textContent = setup ? '创建并登录' : '登录';
+  form.hidden = needsSetup;
   formError($('#auth-error'), message);
-  (setup ? form.elements.code : form.elements.username).focus();
+  if (!needsSetup) form.elements.password.focus();
 }
 
-$('#copy-query').addEventListener('click', async () => {
-  const code = $('#copy-query code');
-  try {
-    await navigator.clipboard.writeText(code.textContent);
-    notice('已复制查询语句');
-  } catch {
-    window.getSelection().selectAllChildren(code);
-    notice('请手动复制选中的查询语句');
-  }
-});
-
-function showShell(username) {
+function showShell({ username, mustChangePassword }) {
   state.authenticated = true;
+  state.mustChangePassword = Boolean(mustChangePassword);
+  shell.classList.toggle('password-change', state.mustChangePassword);
   boot.hidden = true;
   auth.hidden = true;
   shell.hidden = false;
@@ -163,13 +145,11 @@ $('#login-form').addEventListener('submit', async event => {
   try {
     const username = data.get('username').trim();
     const password = data.get('password');
-    const setup = data.has('code');
-    if (setup && password !== data.get('confirm')) throw new Error('两次输入的密码不一致。');
-    const session = await api(setup ? 'setup' : 'login', {
-      method: 'POST', body: { username, password, code: data.get('code') || undefined },
+    const session = await api('login', {
+      method: 'POST', body: { username, password },
     });
     form.reset();
-    showShell(session.username || username);
+    showShell(session);
   } catch (error) {
     formError($('#auth-error'), error.message);
   } finally {
@@ -223,6 +203,7 @@ const uploadButton = (target = '', label = '上传图片') => `<button type="but
 
 async function renderRoute() {
   if (!state.authenticated) return;
+  if (state.mustChangePassword && location.hash !== '#account') history.replaceState(null, '', '#account');
   const route = location.hash.slice(1) || 'dashboard';
   const [rawSection, id, extra] = route.split('/');
   const utilitySections = { dashboard: '概览', media: '媒体库', settings: '站点设置', account: '账号安全' };
@@ -651,13 +632,14 @@ async function editor(section, id) {
 }
 
 function renderAccount() {
+  const firstLogin = state.mustChangePassword;
   content.innerHTML = `${pageHeading('账号安全')}
     <form id="account-form" class="panel account-panel fields">
-      <p>账号保存在 D1 中，重新部署后仍然有效。保存后所有设备都需要重新登录。</p>
+      <p>${firstLogin ? '首次登录，请在 10 分钟内设置新密码。你也可以修改用户名，保存后用新密码重新登录。' : '账号保存在 D1 中，重新部署后仍然有效。保存后所有设备都需要重新登录。'}</p>
       <label class="field"><span>用户名</span><input name="username" value="${escapeHtml(state.username)}" maxlength="64" autocomplete="username" required spellcheck="false"></label>
-      <label class="field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-      <label class="field"><span>新密码</span><input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="4096" placeholder="至少 12 个字符，留空则保留当前密码"></label>
-      <label class="field"><span>确认新密码</span><input name="confirm" type="password" autocomplete="new-password"></label>
+      ${firstLogin ? '' : '<label class="field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>'}
+      <label class="field"><span>新密码</span><input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="4096" ${firstLogin ? 'required' : ''} placeholder="至少 12 个字符${firstLogin ? '' : '，留空则保留当前密码'}"></label>
+      <label class="field"><span>确认新密码</span><input name="confirm" type="password" autocomplete="new-password" ${firstLogin ? 'required' : ''}></label>
       <p class="form-error" role="alert" hidden></p>
       <button class="button primary" type="submit">保存并重新登录</button>
     </form>`;
@@ -815,7 +797,7 @@ async function mediaLibrary() {
 async function start() {
   try {
     const session = await api('session');
-    if (session.authenticated) showShell(session.username);
+    if (session.authenticated) showShell(session);
     else showLogin('', session.needsSetup);
   } catch (error) {
     showLogin(error.message);

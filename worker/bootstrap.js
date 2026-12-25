@@ -1,5 +1,5 @@
 // Direct Wrangler deploys skip the CLI migration step. On existing blog
-// installations only apply the additive account migration, never replay content migrations.
+// installations only apply missing account migrations, never replay content migrations.
 export async function initializeDatabase(db, migrations) {
   const existing = await db.prepare(
     `SELECT count(*) AS tables, max(name = 'admin_sessions') AS blog,
@@ -8,8 +8,13 @@ export async function initializeDatabase(db, migrations) {
      AND name <> 'd1_migrations'`
   ).first()
   if (existing.tables) {
-    if (!existing.blog || existing.account) return
-    migrations = migrations.filter(m => m.name === '0005_admin_account.sql')
+    if (!existing.blog) return
+    if (existing.account) {
+      const columns = await db.prepare('PRAGMA table_info(admin_account)').all()
+      if (columns.results.some(column => column.name === 'must_change_password')) return
+    }
+    migrations = migrations.filter(m => (!existing.account && m.name === '0005_admin_account.sql') ||
+      m.name === '0006_initial_password.sql')
     if (!migrations.length) return
   }
 
@@ -27,7 +32,7 @@ export async function initializeDatabase(db, migrations) {
     await db.batch(statements)
   } catch (error) {
     // Two isolates can both observe an empty DB. Only accept a completed batch.
-    if (!/already exists|UNIQUE constraint failed/i.test(error.message)) throw error
+    if (!/already exists|UNIQUE constraint failed|duplicate column name/i.test(error.message)) throw error
     const applied = await db.prepare('SELECT 1 FROM d1_migrations WHERE name = ?')
       .bind(migrations.at(-1).name).first()
     if (!applied) throw error
