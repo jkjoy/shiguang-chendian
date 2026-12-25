@@ -45,8 +45,7 @@ p { text-wrap: pretty; }
 .auth-form-wrap h1 { margin: 15px 0 24px; font-size: 30px; font-weight: 680; letter-spacing: -.035em; }
 .auth-form { display: grid; gap: 16px; }
 .auth-form .primary { margin-top: 3px; }
-#setup-help, .account-panel p:not(.form-error) { font-size: 13px; line-height: 1.65; color: var(--muted); }
-#setup-help { margin-bottom: 16px; overflow-wrap: anywhere; }
+.account-panel p:not(.form-error) { font-size: 13px; line-height: 1.65; color: var(--muted); }
 .password-change .navigation > :not([data-section="account"]) { display: none; }
 .account-panel { max-width: 540px; padding: 24px; }
 .account-panel button { justify-self: start; }

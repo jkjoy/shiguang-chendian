@@ -16,7 +16,7 @@ export default {
         return new Response('数据库初始化失败，请检查 D1 绑定和迁移日志。', { status: 503 })
       }
     }
-    if (initialAdmin.hostname === new URL(request.url).hostname) {
+    if (initialAdmin.hostname) {
       return blog.fetch(request, { ...env, initialAdmin })
     }
     return blog.fetch(request, env)

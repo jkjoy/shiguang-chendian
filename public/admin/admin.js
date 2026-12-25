@@ -104,7 +104,7 @@ function setNavigation(open) {
   $('#menu-toggle').setAttribute('aria-expanded', String(open));
 }
 
-function showLogin(message, needsSetup = false) {
+function showLogin(message) {
   state.authenticated = false;
   state.renderId += 1;
   state.dirty = false;
@@ -114,12 +114,10 @@ function showLogin(message, needsSetup = false) {
   content.replaceChildren();
   auth.hidden = false;
   document.title = '登录后台 · 时光沉淀';
-  $('#setup-help').hidden = !needsSetup;
   const form = $('#login-form');
   form.reset();
-  form.hidden = needsSetup;
   formError($('#auth-error'), message);
-  if (!needsSetup) form.elements.password.focus();
+  form.elements.password.focus();
 }
 
 function showShell({ username, mustChangePassword }) {
@@ -635,11 +633,11 @@ function renderAccount() {
   const firstLogin = state.mustChangePassword;
   content.innerHTML = `${pageHeading('账号安全')}
     <form id="account-form" class="panel account-panel fields">
-      <p>${firstLogin ? '首次登录，请在 10 分钟内设置新密码。你也可以修改用户名，保存后用新密码重新登录。' : '账号保存在 D1 中，重新部署后仍然有效。保存后所有设备都需要重新登录。'}</p>
+      <p>${firstLogin ? '首次登录，请在 10 分钟内设置至少 8 个字符的新密码。保存并重新登录后即可管理站点。' : '账号保存在 D1 中，重新部署后仍然有效。保存后所有设备都需要重新登录。'}</p>
       <label class="field"><span>用户名</span><input name="username" value="${escapeHtml(state.username)}" maxlength="64" autocomplete="username" required spellcheck="false"></label>
       ${firstLogin ? '' : '<label class="field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>'}
-      <label class="field"><span>新密码</span><input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="4096" ${firstLogin ? 'required' : ''} placeholder="至少 12 个字符${firstLogin ? '' : '，留空则保留当前密码'}"></label>
-      <label class="field"><span>确认新密码</span><input name="confirm" type="password" autocomplete="new-password" ${firstLogin ? 'required' : ''}></label>
+      <label class="field"><span>新密码</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="4096" ${firstLogin ? 'required' : ''} placeholder="至少 8 个字符${firstLogin ? '' : '，留空则保留当前密码'}"></label>
+      <label class="field"><span>确认新密码</span><input name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="4096" ${firstLogin ? 'required' : ''}></label>
       <p class="form-error" role="alert" hidden></p>
       <button class="button primary" type="submit">保存并重新登录</button>
     </form>`;
@@ -798,7 +796,7 @@ async function start() {
   try {
     const session = await api('session');
     if (session.authenticated) showShell(session);
-    else showLogin('', session.needsSetup);
+    else showLogin();
   } catch (error) {
     showLogin(error.message);
   }

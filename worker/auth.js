@@ -4,6 +4,7 @@ const SESSION_SECONDS = 60 * 60 * 24 * 7;
 const COOKIE = 'sunny_admin';
 const encoder = new TextEncoder();
 const ITERATIONS = 100_000;
+const DEFAULT_PASSWORD = 'password';
 
 function hex(bytes) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -30,8 +31,8 @@ async function passwordHash(password, salt, iterations) {
 }
 
 function checkPassword(password) {
-  if (typeof password !== 'string' || password.length < 12 || password.length > 4096 || !password.trim()) {
-    throw new HttpError(400, '密码须为 12 至 4096 个字符，不能全为空格。');
+  if (typeof password !== 'string' || password.length > 4096 || Array.from(password).length < 8 || !password.trim()) {
+    throw new HttpError(400, '密码须为 8 至 4096 个字符，不能全为空格。');
   }
 }
 
@@ -41,24 +42,28 @@ async function matchesPassword(account, password) {
   return equalSecret(hash, account.password_hash);
 }
 
-async function readAccount(env) {
+async function readAccount(request, env) {
   const load = () => first(env.DB, 'SELECT username, salt, password_hash, iterations, must_change_password FROM admin_account WHERE id = 1');
   const account = await load();
   if (!account) throw new HttpError(503, '管理员记录缺失，请检查 D1 迁移。');
   if (account.password_hash) return account;
 
-  // An explicit Worker secret takes priority over a generated initial password.
+  // Only an uninitialized account can use the public default. Never fall back
+  // to it when a private password was configured for a different hostname.
   let username = 'admin';
   let { salt, passwordHash: hash } = env.initialAdmin || {};
   let temporary = 1;
-  if (env.ADMIN_PASSWORD) {
-    checkPassword(env.ADMIN_PASSWORD);
+  if (env.ADMIN_PASSWORD != null || !env.initialAdmin) {
+    const password = env.ADMIN_PASSWORD ?? DEFAULT_PASSWORD;
+    checkPassword(password);
     username = cleanText(env.ADMIN_USERNAME || 'admin', '用户名', 64, true);
     salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-    hash = await passwordHash(env.ADMIN_PASSWORD, salt, ITERATIONS);
-    temporary = 0;
+    hash = await passwordHash(password, salt, ITERATIONS);
+    temporary = Number(password === DEFAULT_PASSWORD);
+  } else if (env.initialAdmin.hostname && env.initialAdmin.hostname !== new URL(request.url).hostname) {
+    throw new HttpError(409, '请使用生成临时密码时指定的域名首次登录。');
   } else if (!/^[a-f0-9]{32}$/.test(salt) || !/^[a-f0-9]{64}$/.test(hash)) {
-    return account;
+    throw new HttpError(503, '临时密码配置无效，请检查部署配置。');
   }
   // The first initializer wins. Never replace a password on subsequent deploys.
   await run(env.DB, 'UPDATE admin_account SET username = ?, password_hash = ?, salt = ?, iterations = ?, ' +
@@ -131,17 +136,17 @@ async function changeAccount(request, env) {
   const rateKey = await throttle(env.DB, request, 'admin-change', 8, 15 * 60, '尝试过多，请稍后再试。');
   const input = await readJson(request);
   const username = cleanText(input.username, '用户名', 64, true);
-  const account = await readAccount(env);
+  const account = await readAccount(request, env);
   // A short, restricted session already verified the temporary password.
   let password = input.newPassword;
-  if (account.must_change_password) {
-    if (await matchesPassword(account, password)) throw new HttpError(400, '请设置与临时密码不同的新密码。');
-  } else {
+  if (!account.must_change_password) {
     if (!await matchesPassword(account, input.currentPassword)) throw new HttpError(403, '当前密码错误。');
     if (password === '' || password == null) password = input.currentPassword;
   }
   checkPassword(password);
-  if (username === account.username && password === input.currentPassword) throw new HttpError(400, '请修改用户名或设置新密码。');
+  if (password === DEFAULT_PASSWORD) throw new HttpError(400, '新密码不能使用默认密码。');
+  if (account.must_change_password && await matchesPassword(account, password)) throw new HttpError(400, '请设置与临时密码不同的新密码。');
+  if (!account.must_change_password && username === account.username && password === input.currentPassword) throw new HttpError(400, '请修改用户名或设置新密码。');
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   const hash = await passwordHash(password, salt, ITERATIONS);
   // The migration's update trigger revokes all sessions atomically.
@@ -156,17 +161,16 @@ async function changeAccount(request, env) {
 
 export async function authRoute(request, env, resource) {
   if (resource === 'session' && request.method === 'GET') {
-    const account = await readAccount(env);
-    const session = account.password_hash && await currentSession(request, env);
+    const account = await readAccount(request, env);
+    const session = await currentSession(request, env);
     return json({ authenticated: Boolean(session), username: session ? account.username : null,
-      needsSetup: !account.password_hash, mustChangePassword: Boolean(session?.must_change_password) });
+      needsSetup: false, mustChangePassword: Boolean(session?.must_change_password) });
   }
   if (resource === 'account' && request.method === 'PUT') return changeAccount(request, env);
   if (resource === 'login' && request.method === 'POST') {
     const rateKey = await throttle(env.DB, request, 'admin-login', 8, 15 * 60, '登录尝试过多，请稍后再试。');
     const input = await readJson(request);
-    const account = await readAccount(env);
-    if (!account.password_hash) throw new HttpError(409, '当前站点尚未配置初始密码。');
+    const account = await readAccount(request, env);
     if (!await matchesPassword(account, input.password) || input.username !== account.username) {
       throw new HttpError(401, '用户名或密码错误。');
     }

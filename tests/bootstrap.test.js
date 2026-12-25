@@ -83,15 +83,59 @@ test('a v4 blog upgrades once and imports the old account before environment var
   for (const value of [record.username, record.password_hash, record.salt]) assert.ok(!publicData.includes(value))
 })
 
-test('an unconfigured site does not let visitors register or use a shared password', async t => {
+const defaultLogin = { username: 'admin', password: 'password' }
+
+test('a fresh Git deployment uses the default only until the first password change', async t => {
+  const DB = await fixture(t)
+  const migrations = await readMigrations()
+  await initializeDatabase(DB, migrations)
+  const login = (body, env) => admin(DB, 'login', { body, env })
+  const [initial, response] = await Promise.all([admin(DB, 'session'), login(defaultLogin)])
+  assert.deepEqual(await initial.json(), { authenticated: false, username: null, needsSetup: false, mustChangePassword: false })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { authenticated: true, username: 'admin', mustChangePassword: true })
+  const record = await DB.prepare('SELECT * FROM admin_account').first()
+  assert.equal(record.must_change_password, 1)
+  assert.equal(record.setup_code, null)
+  assert.match(record.password_hash, /^[a-f0-9]{64}$/)
+  assert.ok(!Object.values(record).includes(defaultLogin.password))
+  const cookie = cookieOf(response)
+  assert.equal((await admin(DB, 'setup', { body: defaultLogin })).status, 401)
+  assert.equal((await admin(DB, 'dashboard', { cookie })).status, 403)
+  assert.equal((await admin(DB, 'posts', { cookie, body: {} })).status, 403)
+  const username = 'admin'
+  const change = newPassword => admin(DB, 'account', { method: 'PUT', cookie, body: { username, newPassword } })
+  for (const value of [undefined, '', '1234567', '        ', '😀😀😀😀', 'password']) {
+    assert.equal((await change(value)).status, 400)
+  }
+  const password = crypto.randomUUID().slice(0, 8)
+  assert.equal((await change(password)).status, 200)
+  assert.equal((await admin(DB, 'dashboard', { cookie })).status, 401)
+  await initializeDatabase(DB, migrations)
+  assert.equal((await login(defaultLogin, { ADMIN_PASSWORD: 'password' })).status, 401)
+  const updated = await login({ username, password })
+  assert.equal(updated.status, 200)
+  assert.equal((await updated.json()).mustChangePassword, false)
+  const update = newPassword => admin(DB, 'account', { method: 'PUT', cookie: cookieOf(updated),
+    body: { username, currentPassword: password, newPassword } })
+  assert.equal((await update('password')).status, 400)
+  assert.equal((await update('1234567')).status, 400)
+  assert.equal((await update('新的密码恰好八字')).status, 200)
+  assert.equal((await login({ username, password: '新的密码恰好八字' })).status, 200)
+})
+
+test('explicit default still requires rotation, invalid private credentials do not use the fallback', async t => {
   const DB = await fixture(t)
   await initializeDatabase(DB, await readMigrations())
-  const initial = await admin(DB, 'session')
-  assert.deepEqual(await initial.json(), { authenticated: false, username: null, needsSetup: true, mustChangePassword: false })
-  const body = { username: 'admin', password: crypto.randomUUID() }
-  assert.equal((await admin(DB, 'setup', { body })).status, 401)
-  assert.equal((await admin(DB, 'login', { body })).status, 409)
-  assert.equal(await DB.prepare('SELECT username FROM admin_account').first('username'), null)
+  const login = env => admin(DB, 'login', { body: defaultLogin, env })
+  assert.equal((await login({ ADMIN_PASSWORD: '1234567' })).status, 400)
+  assert.equal((await login({ initialAdmin: { hostname: 'other.example' } })).status, 409)
+  assert.equal((await login({ initialAdmin: { hostname: 'blog.test' } })).status, 503)
+  assert.equal(await DB.prepare('SELECT password_hash FROM admin_account').first('password_hash'), null)
+  const first = await login({ ADMIN_PASSWORD: 'password' })
+  assert.equal((await first.json()).mustChangePassword, true)
+  await admin(DB, 'logout', { cookie: cookieOf(first), body: {} })
+  assert.equal((await admin(DB, 'account', { method: 'PUT', cookie: cookieOf(first), body: {} })).status, 401)
 })
 
 function temporaryAccount() {
@@ -116,6 +160,7 @@ test('a pending v5 site accepts a private default once and only allows changing 
   assert.equal(row.setup_code, null)
   assert.equal(row.must_change_password, 1)
   assert.ok(!JSON.stringify(row).includes(body.password))
+  assert.equal((await admin(DB, 'login', { body: defaultLogin })).status, 401)
   const previous = cookieOf(await admin(DB, 'login', { body }))
   const login = await admin(DB, 'login', { body })
   assert.equal(login.status, 200)
@@ -128,7 +173,7 @@ test('a pending v5 site accepts a private default once and only allows changing 
   assert.equal((await admin(DB, 'settings', { cookie, method: 'PUT', body: { settings: { title: 'test' } } })).status, 403)
   const username = '站长'
   const change = newPassword => admin(DB, 'account', { cookie, method: 'PUT', body: { username, newPassword } })
-  for (const password of ['', 'short', body.password]) assert.equal((await change(password)).status, 400)
+  for (const password of ['', 'short', 'password', body.password]) assert.equal((await change(password)).status, 400)
   const password = crypto.randomUUID()
   assert.equal((await change(password)).status, 200)
   assert.equal((await admin(DB, 'dashboard', { cookie })).status, 401)
@@ -153,7 +198,7 @@ test('configured v5 accounts and legacy Worker secrets take precedence over new 
   assert.equal((await login.json()).mustChangePassword, false)
   const fresh = await fixture(t)
   await initializeDatabase(fresh, migrations)
-  const password = crypto.randomUUID()
+  const password = crypto.randomUUID().slice(0, 8)
   const migrated = await admin(fresh, 'login', { env: { ...env, ADMIN_PASSWORD: password }, body: { username: 'admin', password } })
   assert.equal(migrated.status, 200)
   assert.equal((await migrated.json()).mustChangePassword, false)
