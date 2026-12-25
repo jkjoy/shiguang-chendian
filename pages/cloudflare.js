@@ -1,6 +1,6 @@
 import blog from './index.js'
 import migrations from '../.wrangler/blog/migrations.json'
-import { initializeEmptyDatabase } from '../worker/bootstrap.js'
+import { initializeDatabase } from '../worker/bootstrap.js'
 
 const ready = new WeakSet()
 
@@ -8,7 +8,7 @@ export default {
   async fetch(request, env) {
     if (env.DB && !ready.has(env.DB)) {
       try {
-        await initializeEmptyDatabase(env.DB, migrations)
+        await initializeDatabase(env.DB, migrations)
         ready.add(env.DB)
       } catch (error) {
         console.error('D1 initialization failed', error)

@@ -7,18 +7,25 @@
 ## 一键部署
 
 1. 点击上方按钮，登录 Cloudflare 并连接 GitHub。确认新仓库和 Worker 的名称，为 `DB` 选择自己账号中的 D1 数据库或创建新库。
-2. 为 `ADMIN_PASSWORD` 设置至少 12 个字符的独立密码。部署命令使用 `npm run deploy`。Wrangler 会自动构建静态文件，构建命令可留空。
-3. 部署成功后访问 `/admin/`，用默认用户名 `admin` 和刚设置的密码登录。新库只初始化表结构，登录后可直接撰写第一篇文章。绑定自定义域名后，在后台「设置」填写站点地址，供 RSS 和站点地图使用。
+2. 部署命令使用 `npm run deploy`。Wrangler 会自动构建静态文件，构建命令可留空。无需配置账号或密码环境变量。
+3. 部署成功后打开 `/admin/`，按下方说明创建管理员。绑定自定义域名后，在后台「站点设置」填写站点地址，供 RSS 和站点地图使用。
 
 ## 首次登录后台
 
-后台使用单个管理员账号，无需注册或在 D1 中创建用户。默认用户名为 `admin`，没有默认密码。部署时已经设置过密码可直接登录。
+管理员用户名和加盐后的密码哈希保存在独立的 D1 表 `admin_account` 中。重新部署时保留同一个 D1 绑定即可。密码不会以明文写入数据库。
 
-1. 在 Cloudflare 的 **Workers & Pages** 打开你的 Worker，进入 **设置 → 变量和机密（Variables and Secrets）**。
-2. 添加 `ADMIN_PASSWORD`，类型选 **Secret**，输入至少 12 个字符的密码。要修改用户名，可额外设置 `ADMIN_USERNAME`。
-3. 点击 **部署**，再打开站点的 `/admin/`。重置密码时，编辑同一个机密并重新部署即可。
+**已有站点**在首次打开新版后台时，系统会自动导入仍有效的 `ADMIN_PASSWORD` 和 `ADMIN_USERNAME`。原来没有指定用户名时，使用 `admin`。用原账号登录成功后可移除旧变量。后续修改环境变量不会覆盖 D1 里的账号。
 
-请将密码设置在 Worker 运行时。只填写构建环境变量，后台会读取不到密码。请勿将密码提交到 GitHub。
+**新站或原密码变量已丢失**时，后台会显示「创建管理员」。
+
+1. 打开 `/admin/`，再到 Cloudflare 的 **D1 → 本站数据库 → 控制台** 执行下面的查询。只有数据库管理员能读取初始化码。
+
+   ```sql
+   SELECT setup_code FROM admin_account;
+   ```
+
+2. 将一次性初始化码粘贴到后台，填写用户名和至少 12 个字符的密码，点击「创建并登录」。初始化码随即失效。请勿分享初始化码。
+3. 后续在「账号安全」修改用户名或密码。保存时需输入当前密码，保存成功后所有设备都需要重新登录。
 
 ## 直接连接现有 GitHub 仓库
 
@@ -29,7 +36,7 @@
 | 部署命令 | D1 处理方式 |
 | --- | --- |
 | `npm run deploy`（推荐） | 按绑定 ID 或名称复用数据库，缺失时创建。发布前执行所有待应用的迁移，迁移失败时停止发布。 |
-| `npx wrangler deploy`（默认） | Wrangler 自动绑定或创建 D1。首次动态请求会初始化空库并记录迁移。已有数据的站点请使用上面的命令升级。 |
+| `npx wrangler deploy`（默认） | 首次动态请求会初始化空库，旧版博客会自动补上管理员表。其他数据库升级请使用上面的命令。 |
 
 使用自动建库或远程迁移时，构建令牌需要有 **D1 编辑** 和 **Workers Scripts 编辑** 权限。
 
@@ -41,17 +48,17 @@
 npm ci
 npx wrangler login
 npm run deploy
-npx wrangler secret put ADMIN_PASSWORD
 ```
 
 ## 本地运行
 
-需要 Node.js 22.12 或更新版本。将 `.dev.vars.example` 复制为 `.dev.vars`，填写至少 12 个字符的 `ADMIN_PASSWORD`。用户名默认为 `admin`，可用 `ADMIN_USERNAME` 修改。
+需要 Node.js 22.12 或更新版本。本地环境和线上站点使用各自的 D1 数据库。首次运行时通过下列查询获取本地初始化码。
 
 ```sh
 npm ci
 npm run db:migrate
 npm run db:seed
+npx wrangler d1 execute DB --local --config wrangler.local.jsonc --command "SELECT setup_code FROM admin_account;"
 npm run dev
 ```
 

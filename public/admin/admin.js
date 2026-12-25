@@ -104,7 +104,7 @@ function setNavigation(open) {
   $('#menu-toggle').setAttribute('aria-expanded', String(open));
 }
 
-function showLogin(message) {
+function showLogin(message, setup = false) {
   state.authenticated = false;
   state.renderId += 1;
   state.dirty = false;
@@ -113,9 +113,34 @@ function showLogin(message) {
   shell.hidden = true;
   content.replaceChildren();
   auth.hidden = false;
+  document.title = setup ? '创建管理员 · 时光沉淀' : '登录后台 · 时光沉淀';
+  $('#auth-title').textContent = setup ? '创建管理员' : '登录后台';
+  $('#setup-help').hidden = !setup;
+  const form = $('#login-form');
+  form.reset();
+  for (const input of [form.elements.code, form.elements.confirm]) {
+    input.disabled = !setup;
+    input.closest('label').hidden = !setup;
+  }
+  form.elements.password.autocomplete = setup ? 'new-password' : 'current-password';
+  form.elements.password.minLength = setup ? 12 : 0;
+  form.elements.password.placeholder = setup ? '至少 12 个字符' : '';
+  form.elements.username.value = setup ? 'admin' : '';
+  $('button', form).textContent = setup ? '创建并登录' : '登录';
   formError($('#auth-error'), message);
-  $('#login-form input[name="username"]').focus();
+  (setup ? form.elements.code : form.elements.username).focus();
 }
+
+$('#copy-query').addEventListener('click', async () => {
+  const code = $('#copy-query code');
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    notice('已复制查询语句');
+  } catch {
+    window.getSelection().selectAllChildren(code);
+    notice('请手动复制选中的查询语句');
+  }
+});
 
 function showShell(username) {
   state.authenticated = true;
@@ -123,6 +148,7 @@ function showShell(username) {
   auth.hidden = true;
   shell.hidden = false;
   const name = username || '管理员';
+  state.username = name;
   $('#account').innerHTML = `<span class="avatar" aria-hidden="true">${escapeHtml(name[0].toUpperCase())}</span><span>${escapeHtml(name)}</span>`;
   renderRoute();
 }
@@ -136,7 +162,12 @@ $('#login-form').addEventListener('submit', async event => {
   formError($('#auth-error'));
   try {
     const username = data.get('username').trim();
-    const session = await api('login', { method: 'POST', body: { username, password: data.get('password') } });
+    const password = data.get('password');
+    const setup = data.has('code');
+    if (setup && password !== data.get('confirm')) throw new Error('两次输入的密码不一致。');
+    const session = await api(setup ? 'setup' : 'login', {
+      method: 'POST', body: { username, password, code: data.get('code') || undefined },
+    });
     form.reset();
     showShell(session.username || username);
   } catch (error) {
@@ -194,7 +225,7 @@ async function renderRoute() {
   if (!state.authenticated) return;
   const route = location.hash.slice(1) || 'dashboard';
   const [rawSection, id, extra] = route.split('/');
-  const utilitySections = { dashboard: '概览', media: '媒体库', settings: '站点设置' };
+  const utilitySections = { dashboard: '概览', media: '媒体库', settings: '站点设置', account: '账号安全' };
   const section = Object.hasOwn(collections, rawSection) || Object.hasOwn(utilitySections, rawSection) ? rawSection : 'dashboard';
   const sectionLabel = collections[section]?.label || utilitySections[section];
   const itemId = id === 'new' || /^[1-9]\d*$/.test(id || '') ? id : null;
@@ -216,6 +247,7 @@ async function renderRoute() {
     if (section === 'dashboard') render = await dashboard();
     else if (section === 'media') render = await mediaLibrary();
     else if (section === 'settings') render = await settings();
+    else if (section === 'account') render = renderAccount;
     else if (itemId && !extra && !(section === 'comments' && itemId === 'new')) render = await editor(section, itemId);
     else render = await collection(section, listFilter.get('status'));
     if (renderId === state.renderId) {
@@ -618,6 +650,44 @@ async function editor(section, id) {
   };
 }
 
+function renderAccount() {
+  content.innerHTML = `${pageHeading('账号安全')}
+    <form id="account-form" class="panel account-panel fields">
+      <p>账号保存在 D1 中，重新部署后仍然有效。保存后所有设备都需要重新登录。</p>
+      <label class="field"><span>用户名</span><input name="username" value="${escapeHtml(state.username)}" maxlength="64" autocomplete="username" required spellcheck="false"></label>
+      <label class="field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+      <label class="field"><span>新密码</span><input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="4096" placeholder="至少 12 个字符，留空则保留当前密码"></label>
+      <label class="field"><span>确认新密码</span><input name="confirm" type="password" autocomplete="new-password"></label>
+      <p class="form-error" role="alert" hidden></p>
+      <button class="button primary" type="submit">保存并重新登录</button>
+    </form>`;
+  const form = $('#account-form');
+  form.addEventListener('input', () => { state.dirty = true; });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const button = $('button', form);
+    const errorBox = $('.form-error', form);
+    const newPassword = values.get('newPassword');
+    if (newPassword !== values.get('confirm')) return formError(errorBox, '两次输入的新密码不一致。');
+    button.disabled = true;
+    formError(errorBox);
+    try {
+      const username = values.get('username').trim();
+      await api('account', { method: 'PUT', body: { username, currentPassword: values.get('currentPassword'), newPassword } });
+      history.replaceState(null, '', location.pathname);
+      showLogin();
+      $('#login-form').elements.username.value = username;
+      $('#login-form').elements.password.focus();
+      notice('账号已保存，请重新登录。');
+    } catch (error) {
+      if (form.isConnected) formError(errorBox, error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 async function settings() {
   const { settings: values = {} } = await api('settings');
   const groups = settingGroups.map(([title, group], index) => panel(title, fields(group, values), index === 2 ? 'wide' : '')).join('');
@@ -746,7 +816,7 @@ async function start() {
   try {
     const session = await api('session');
     if (session.authenticated) showShell(session.username);
-    else showLogin();
+    else showLogin('', session.needsSetup);
   } catch (error) {
     showLogin(error.message);
   }

@@ -3,6 +3,7 @@
   "name": "shiguang-chendian",
   "main": "pages/cloudflare.js",
   "compatibility_date": "2026-06-01",
+  "keep_vars": true,
   "build": {
     "command": "node scripts/build.mjs",
     "watch_dir": ["public", "worker/migrations"]

@@ -227,7 +227,7 @@ export async function adminRoute(request, env, parts) {
   const [resource, selector] = parts;
   const method = request.method;
   if (method !== 'GET') sameOrigin(request);
-  if (!selector && ['session', 'login', 'logout'].includes(resource)) return authRoute(request, env, resource);
+  if (!selector && ['session', 'setup', 'login', 'logout', 'account'].includes(resource)) return authRoute(request, env, resource);
   await requireAdmin(request, env);
   const db = env.DB;
   if (resource === 'media') return adminMedia(request, db, selector);

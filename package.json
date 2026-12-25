@@ -15,8 +15,7 @@
   },
   "cloudflare": {
     "bindings": {
-      "DB": { "description": "存储文章、评论、站点设置和图片。首次部署自动建表，后续部署仅应用新增迁移。" },
-      "ADMIN_PASSWORD": { "description": "请输入至少 12 个字符的独立密码。后台入口为 /admin/，默认用户名为 admin。" }
+      "DB": { "description": "存储管理员账号、文章、评论、站点设置和图片。首次部署后访问 /admin/，按提示从 D1 获取一次性初始化码。" }
     }
   },
   "dependencies": {

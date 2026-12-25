@@ -1,12 +1,17 @@
-// A direct Wrangler deploy provisions D1 but does not run SQL migrations.
-// Only initialize blank databases. Upgrades stay in the deploy command.
-export async function initializeEmptyDatabase(db, migrations) {
+// Direct Wrangler deploys skip the CLI migration step. On existing blog
+// installations only apply the additive account migration, never replay content migrations.
+export async function initializeDatabase(db, migrations) {
   const existing = await db.prepare(
-    `SELECT 1 FROM sqlite_master WHERE type = 'table'
+    `SELECT count(*) AS tables, max(name = 'admin_sessions') AS blog,
+            max(name = 'admin_account') AS account FROM sqlite_master WHERE type = 'table'
      AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'
-     AND name <> 'd1_migrations' LIMIT 1`
+     AND name <> 'd1_migrations'`
   ).first()
-  if (existing) return
+  if (existing.tables) {
+    if (!existing.blog || existing.account) return
+    migrations = migrations.filter(m => m.name === '0005_admin_account.sql')
+    if (!migrations.length) return
+  }
 
   const statements = [db.prepare(`CREATE TABLE IF NOT EXISTS d1_migrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
