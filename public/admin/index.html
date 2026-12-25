@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f4f8fa">
+  <title>Sunny 博客管理</title>
+  <link rel="stylesheet" href="/assets/icons/style.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/assets/markdown-it.min.js" defer></script>
+  <script src="/admin/admin.js" defer></script>
+</head>
+<body>
+  <div class="boot" id="boot" role="status">
+    <span class="brand-mark" aria-hidden="true"><i class="ph ph-sun"></i></span>
+    <p>正在连接管理后台…</p>
+  </div>
+
+  <main class="auth-screen" id="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-art">
+        <a href="/" class="brand auth-brand" aria-label="返回 Sunny 博客"><span class="brand-mark" aria-hidden="true"><i class="ph ph-sun"></i></span></a>
+        <div class="auth-art-text"><strong>Sunny</strong><span>博客管理工作台</span></div>
+        <span class="auth-sun" aria-hidden="true"></span>
+      </div>
+      <div class="auth-form-wrap">
+        <a href="/" class="text-link back-link">← 返回博客</a>
+        <h1>登录后台</h1>
+        <form id="login-form" class="auth-form">
+          <label class="field"><span>账号</span><input name="username" autocomplete="username" required spellcheck="false"></label>
+          <label class="field"><span>密码</span><input name="password" type="password" autocomplete="current-password" required></label>
+          <p class="form-error" id="auth-error" role="alert" hidden></p>
+          <button class="button primary" type="submit">登录</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <div class="shell" id="shell" hidden>
+    <aside class="sidebar" id="sidebar" aria-label="后台导航">
+      <a href="#dashboard" class="brand"><span class="brand-mark" aria-hidden="true"><i class="ph ph-sun"></i></span><span>Sunny<span class="brand-subtitle">博客管理</span></span></a>
+      <nav class="navigation">
+        <a href="#dashboard" data-section="dashboard"><span class="nav-icon" aria-hidden="true"><i class="ph ph-squares-four"></i></span>概览</a>
+        <span class="nav-group">内容</span>
+        <a href="#posts" data-section="posts"><span class="nav-icon" aria-hidden="true"><i class="ph ph-article"></i></span>文章</a>
+        <a href="#categories" data-section="categories"><span class="nav-icon" aria-hidden="true"><i class="ph ph-folders"></i></span>分类</a>
+        <a href="#tags" data-section="tags"><span class="nav-icon" aria-hidden="true"><i class="ph ph-tag"></i></span>标签</a>
+        <a href="#pages" data-section="pages"><span class="nav-icon" aria-hidden="true"><i class="ph ph-file-text"></i></span>独立页面</a>
+        <a href="#moments" data-section="moments"><span class="nav-icon" aria-hidden="true"><i class="ph ph-clock"></i></span>随笔</a>
+        <a href="#gallery" data-section="gallery"><span class="nav-icon" aria-hidden="true"><i class="ph ph-images"></i></span>相册</a>
+        <a href="#media" data-section="media"><span class="nav-icon" aria-hidden="true"><i class="ph ph-image"></i></span>媒体库</a>
+        <span class="nav-group">站点</span>
+        <a href="#comments" data-section="comments"><span class="nav-icon" aria-hidden="true"><i class="ph ph-chats"></i></span>评论</a>
+        <a href="#links" data-section="links"><span class="nav-icon" aria-hidden="true"><i class="ph ph-link"></i></span>友情链接</a>
+        <a href="#settings" data-section="settings"><span class="nav-icon" aria-hidden="true"><i class="ph ph-gear"></i></span>站点设置</a>
+      </nav>
+      <div class="sidebar-footer">
+        <a href="/" target="_blank" rel="noopener" class="sidebar-link">查看博客 <span aria-hidden="true">↗</span></a>
+        <button type="button" class="sidebar-link" id="logout">退出登录 <span aria-hidden="true">→</span></button>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <button type="button" class="button ghost menu-toggle" id="menu-toggle" aria-controls="sidebar" aria-expanded="false"><i class="ph ph-list" aria-hidden="true"></i> <span>菜单</span></button>
+        <span class="breadcrumbs" id="breadcrumbs"></span>
+        <div class="account" id="account"></div>
+      </header>
+      <main class="content" id="content" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <input id="media-upload" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden>
+</body>
+</html>

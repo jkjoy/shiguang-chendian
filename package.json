@@ -1,0 +1,29 @@
+{
+  "name": "shiguang-chendian",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "test": "node --experimental-sqlite --test",
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && wrangler dev --config wrangler.local.jsonc --port 8788",
+    "db:migrate": "wrangler d1 migrations apply DB --local --config wrangler.local.jsonc",
+    "db:seed": "wrangler d1 execute DB --local --config wrangler.local.jsonc --file=seed/demo.sql",
+    "deploy": "npm run build && node scripts/deploy.mjs",
+    "deploy:check": "npm run deploy -- --dry-run"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DB": { "description": "存储文章、评论、站点设置和图片。首次部署自动建表，后续部署仅应用新增迁移。" },
+      "ADMIN_PASSWORD": { "description": "请输入至少 12 个字符的独立密码。后台入口为 /admin/，默认用户名为 admin。" }
+    }
+  },
+  "dependencies": {
+    "@phosphor-icons/web": "^2.1.2",
+    "markdown-it": "^15.0.3"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.0"
+  }
+}

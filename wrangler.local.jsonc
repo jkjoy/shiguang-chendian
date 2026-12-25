@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shiguang-chendian-local",
+  "main": "pages/index.js",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cfblog-sunny-local",
+      "database_id": "410ec43c-ee80-4042-b4a8-3d17a544742a",
+      "migrations_dir": "worker/migrations"
+    }
+  ]
+}
