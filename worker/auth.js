@@ -112,7 +112,10 @@ async function createSession(request, db, account, rateKey) {
   const now = Date.now();
   const results = await db.batch([
     statement(db, 'DELETE FROM rate_limits WHERE key = ?', rateKey),
-    statement(db, 'DELETE FROM admin_sessions WHERE expires_at <= ?', now),
+    // Keep only the newest first-login session. A concurrent password change
+    // must not revoke a later regular login.
+    statement(db, 'DELETE FROM admin_sessions WHERE expires_at <= ? OR EXISTS (' +
+      'SELECT 1 FROM admin_account WHERE id = 1 AND must_change_password = 1 AND salt = ?)', now, account.salt),
     // Do not create a session if the password was changed during verification.
     statement(db, 'INSERT INTO admin_sessions(token_hash, expires_at) ' +
       'SELECT ?, ? FROM admin_account WHERE id = 1 AND salt = ? AND username = ?',
